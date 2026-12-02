@@ -1,117 +1,162 @@
-import React from "react";
+import { useEffect, useMemo, useState } from 'react';
+import { api, errorMessage } from '../api';
+import useLiveAnimals from '../hooks/useLiveAnimals';
+import useLiveStats from '../hooks/useLiveStats';
+import LiveBadge from '../components/LiveBadge';
+import { SPECIES, fmtDate } from '../components/species';
+import '../livestock.css';
 
-const AnimalInfoPage = () => {
-  return (
-    <div className="p-6 max-w-4xl mx-auto space-y-10">
-      <h1 className="text-3xl font-bold text-emerald-700 text-center">
-        🐾 Animal Health, Feeding & Info
-      </h1>
+const DAY = 24 * 60 * 60 * 1000;
 
+export default function AnimalInformation() {
+  const [speciesList, setSpeciesList] = useState([]);
+  const [active, setActive] = useState('cow');
+  const [loadError, setLoadError] = useState('');
 
-      <div className="bg-white p-6 rounded-xl shadow-md space-y-5">
-        <h2 className="text-2xl font-bold text-emerald-600">🐄 Cow</h2>
+  const stats = useLiveStats();
+  const { animals, connected } = useLiveAnimals({ species: active, status: 'all', search: '' });
 
-        {/* Info */}
-        <div>
-          <h3 className="text-xl font-semibold">General Information</h3>
-          <p className="text-gray-700">
-            Cows are raised for milk  production. They need high-quality fodder,
-            clean water, and proper shelter.
-          </p>
-        </div>
+  useEffect(() => {
+    api.get('/species').then((r) => setSpeciesList(r.data)).catch((e) => setLoadError(errorMessage(e)));
+  }, []);
 
-        {/* Feeding */}
-        <div>
-          <h3 className="text-xl font-semibold">Feeding Guidelines</h3>
-          <ul className="list-disc ml-6 text-gray-700">
-            <li>Green Fodder: 15–20 kg/day</li>
-            <li>Dry Fodder: 6–8 kg/day</li>
-            <li>Concentrate: 3–5 kg/day</li>
-            <li>Fresh Water: 40–60 liters/day</li>
-          </ul>
-        </div>
+  const info = speciesList.find((s) => s.key === active);
+  const meta = SPECIES[active];
+  const live = stats.species[active];
 
-        {/* Health */}
-        <div>
-          <h3 className="text-xl font-semibold">Health Guidelines</h3>
-          <ul className="list-disc ml-6 text-gray-700">
-            <li>Vaccinate against FMD, HS, BQ</li>
-            <li>Deworm every 3 months</li>
-            <li>Check for mastitis and parasites</li>
-          </ul>
-        </div>
-      </div>
-
-      
-      <div className="bg-white p-6 rounded-xl shadow-md space-y-5">
-        <h2 className="text-2xl font-bold text-emerald-600">🐑 Sheep</h2>
-
-        {/* Info */}
-        <div>
-          <h3 className="text-xl font-semibold">General Information</h3>
-          <p className="text-gray-700">
-            Sheep are raised for wool, meat, and milk. They thrive in grazing environments.
-          </p>
-        </div>
-
-        {/* Feeding */}
-        <div>
-          <h3 className="text-xl font-semibold">Feeding Guidelines</h3>
-          <ul className="list-disc ml-6 text-gray-700">
-            <li>Green Grass: 3–5 kg/day</li>
-            <li>Dry Fodder: 1–2 kg/day</li>
-            <li>Grain Mix: 300–500 g/day</li>
-            <li>Mineral blocks for better immunity</li>
-          </ul>
-        </div>
-
-        {/* Health */}
-        <div>
-          <h3 className="text-xl font-semibold">Health Guidelines</h3>
-          <ul className="list-disc ml-6 text-gray-700">
-            <li>Vaccinate against PPR, Enterotoxemia</li>
-            <li>Deworm every 2–3 months</li>
-            <li>Hoof trimming regularly</li>
-          </ul>
-        </div>
-      </div>
-
-      
-      <div className="bg-white p-6 rounded-xl shadow-md space-y-5">
-        <h2 className="text-2xl font-bold text-emerald-600">🐔 Chicken</h2>
-
-        {/* Info */}
-        <div>
-          <h3 className="text-xl font-semibold">General Information</h3>
-          <p className="text-gray-700">
-            Chickens are raised for eggs (layers) and meat (broilers). They require clean
-            housing and balanced feed.
-          </p>
-        </div>
-
-        {/* Feeding */}
-        <div>
-          <h3 className="text-xl font-semibold">Feeding Guidelines</h3>
-          <ul className="list-disc ml-6 text-gray-700">
-            <li>Starter Feed: 40–60 g/day</li>
-            <li>Grower Feed: 60–80 g/day</li>
-            <li>Layer Feed: 100–120 g/day</li>
-            <li>Calcium supplements for laying hens</li>
-          </ul>
-        </div>
-
-        {/* Health */}
-        <div>
-          <h3 className="text-xl font-semibold">Health Guidelines</h3>
-          <ul className="list-disc ml-6 text-gray-700">
-            <li>Vaccinate against ND, IB, IBD</li>
-            <li>Clean coop regularly to avoid infections</li>
-            <li>Check for mites, lice, and parasites</li>
-          </ul>
-        </div>
-      </div>
-    </div>
+  const attention = useMemo(
+    () => animals.filter((a) => a.status === 'sick' || a.status === 'under-treatment'),
+    [animals]
   );
-};
+  const dueSoon = useMemo(
+    () =>
+      animals
+        .filter((a) => a.nextVaccinationDate && new Date(a.nextVaccinationDate) - Date.now() < 14 * DAY && a.status !== 'sold')
+        .sort((a, b) => new Date(a.nextVaccinationDate) - new Date(b.nextVaccinationDate)),
+    [animals]
+  );
 
-export default AnimalInfoPage;
+  return (
+    <main className="lv-page" style={{ '--accent': meta.color }}>
+      <header className="lv-header">
+        <div>
+          <h1>Animal information</h1>
+          <p className="muted">Feeding, housing, health and vaccination guidance for each species you keep.</p>
+        </div>
+        <LiveBadge connected={connected} />
+      </header>
+
+      <nav className="tabs" role="tablist" aria-label="Species">
+        {Object.entries(SPECIES).map(([key, s]) => (
+          <button
+            key={key}
+            role="tab"
+            aria-selected={active === key}
+            className={`tab ${active === key ? 'active' : ''}`}
+            style={{ '--accent': s.color }}
+            onClick={() => setActive(key)}
+          >
+            {s.emoji} {s.label}
+            <span className="tab-count">{stats.species[key].count}</span>
+          </button>
+        ))}
+      </nav>
+
+      {loadError && <p className="form-error" role="alert">{loadError}</p>}
+
+      <section className="farm-panel">
+        <h2>On your farm right now</h2>
+        <div className="farm-numbers">
+          <div><strong>{live.count}</strong><span>{meta.plural} in total</span></div>
+          <div><strong>{live.avgWeight || '—'}{live.avgWeight ? ' kg' : ''}</strong><span>Average weight</span></div>
+          <div><strong>{attention.length}</strong><span>Sick or under treatment</span></div>
+          <div><strong>{dueSoon.length}</strong><span>Vaccination due in 14 days</span></div>
+        </div>
+
+        {(attention.length > 0 || dueSoon.length > 0) && (
+          <div className="farm-lists">
+            {attention.length > 0 && (
+              <div>
+                <h3>Needs attention</h3>
+                <ul>
+                  {attention.slice(0, 6).map((a) => (
+                    <li key={a._id}>{a.tagId} <span className="muted">· {a.status.replace('-', ' ')}{a.location ? ` · ${a.location}` : ''}</span></li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {dueSoon.length > 0 && (
+              <div>
+                <h3>Vaccinations coming up</h3>
+                <ul>
+                  {dueSoon.slice(0, 6).map((a) => (
+                    <li key={a._id}>{a.tagId} <span className="muted">· {fmtDate(a.nextVaccinationDate)}</span></li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {!info ? (
+        !loadError && <p className="empty">Loading species information…</p>
+      ) : (
+        <div className="info-grid">
+          <article className="info-card wide">
+            <h2>{info.name}</h2>
+            <p className="muted italic">{info.scientificName}</p>
+            <dl className="facts">
+              <div><dt>Kept for</dt><dd>{info.purpose.join(', ')}</dd></div>
+              <div><dt>Lifespan</dt><dd>{info.lifespan}</dd></div>
+              <div><dt>Maturity</dt><dd>{info.maturity}</dd></div>
+              <div><dt>{active === 'chicken' ? 'Hatching' : 'Gestation'}</dt><dd>{info.gestation}</dd></div>
+              <div><dt>Adult weight</dt><dd>{info.adultWeight}</dd></div>
+              <div><dt>Water</dt><dd>{info.water}</dd></div>
+            </dl>
+          </article>
+
+          <article className="info-card">
+            <h3>Feeding</h3>
+            <p>{info.feed.summary}</p>
+            <ul>{info.feed.items.map((i) => <li key={i}>{i}</li>)}</ul>
+          </article>
+
+          <article className="info-card">
+            <h3>Housing</h3>
+            <ul>{info.housing.map((i) => <li key={i}>{i}</li>)}</ul>
+          </article>
+
+          <article className="info-card">
+            <h3>Vaccination schedule</h3>
+            <table className="mini">
+              <tbody>
+                {info.vaccination.map((v) => (
+                  <tr key={v.vaccine}><td>{v.vaccine}</td><td>{v.schedule}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </article>
+
+          <article className="info-card">
+            <h3>Common diseases</h3>
+            <ul className="disease">
+              {info.diseases.map((d) => (
+                <li key={d.name}><strong>{d.name}.</strong> {d.note}</li>
+              ))}
+            </ul>
+          </article>
+
+          <article className="info-card wide">
+            <h3>Daily health checks</h3>
+            <div className="chips">{info.dailyChecks.map((c) => <span key={c} className="chip">{c}</span>)}</div>
+            <p className="muted note">
+              These are typical ranges for general guidance. Vaccine schedules and doses differ by region and
+              farm, so confirm them with your local veterinarian.
+            </p>
+          </article>
+        </div>
+      )}
+    </main>
+  );
+}
